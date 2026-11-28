@@ -1,11 +1,11 @@
 "use client";
 
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useState } from "react";
 import { ChevronDown, Plus, X } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { ACCESS_META, ACCESS_ORDER, accessOf, canManagePeople, isCpo, managersOf, projectsOf } from "@/lib/access";
 import { STREAMS, type Access, type Permission, type User, type Zone, type ZoneSlug } from "@/lib/types";
-import { unusedFourDigit } from "@/lib/pin";
+import { randomPassword } from "@/lib/pin";
 import { PageHeader } from "@/components/PageHeader";
 
 const PERMS: { id: Permission; label: string }[] = [
@@ -20,7 +20,6 @@ const PERMS: { id: Permission; label: string }[] = [
 
 export default function SettingsPage() {
   const { current, users, zones, grant, setStreams, addUser, setBoardZones, setManagers, setAccess, setUserPin, setUserLogin } = useStore();
-  const taken = useMemo(() => new Set(users.map((u) => u.email)), [users]);
   const [adding, setAdding] = useState(false);
   const [access, setNewAccess] = useState<Access>("staff");
   const [projects, setProjects] = useState<ZoneSlug[]>([]);
@@ -134,12 +133,12 @@ export default function SettingsPage() {
             </div>
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="cap">Пароль · от 4 символов</label>
-                <button type="button" className="cap underline" onClick={() => setPin(unusedFourDigit(taken, [login]))}>
+                <label className="cap">Пароль · от 8 символов</label>
+                <button type="button" className="cap underline" onClick={() => setPin(randomPassword())}>
                   подобрать
                 </button>
               </div>
-              <input className="w-full" minLength={4} maxLength={64} required placeholder="пароль для входа" value={pin} onChange={(e) => setPin(e.target.value)} />
+              <input className="w-full" minLength={8} maxLength={64} required placeholder="пароль для входа" value={pin} onChange={(e) => setPin(e.target.value)} />
             </div>
           </div>
           {err && <p className="text-[var(--red)] text-sm m-0">{err}</p>}
@@ -255,7 +254,7 @@ function Person({ u, me, users, zones, locked, canOwner, actions }: { u: User; m
                   Новый пароль
                   <input
                     className="w-full"
-                    placeholder="••••"
+                    placeholder="от 8 символов"
                     maxLength={64}
                     onBlur={(e) => {
                       const v = e.target.value.trim();

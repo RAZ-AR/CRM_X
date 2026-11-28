@@ -1,7 +1,6 @@
 # Vercel собирает только web/ — всё остальное не загружаем.
 /mac
 /design
-/sync
 /quicky-app
 **/node_modules
 **/.next

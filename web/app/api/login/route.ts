@@ -9,8 +9,8 @@ export async function POST(req: Request) {
   try {
     const { email, password } = await req.json();
     const login = String(email || "").trim().toLowerCase();
-    const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "local";
-    const key = `${ip}:${login}`;
+    // По логину, а не по IP + логин: смена IP не даёт перебирать пароль дальше.
+    const key = login;
     if (loginBlocked(key)) {
       return NextResponse.json({ ok: false, error: "Слишком много попыток. Подождите 15 минут." }, { status: 429 });
     }

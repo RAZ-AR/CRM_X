@@ -1,5 +1,6 @@
 import type { AppState, User } from "./types";
-import { ensureHashed } from "./auth";
+import { ensureHashed, isHashed } from "./auth";
+import { isValidPassword } from "./pin";
 import { canSeeFinance } from "./finance";
 import {
   isCpo,
@@ -104,7 +105,7 @@ export function mergeState(existing: AppState, incoming: AppState, user: User): 
       ...rest,
       role,
       access,
-      password: u.password ? ensureHashed(u.password) : prev.password || "",
+      password: u.password && (isHashed(u.password) || isValidPassword(u.password)) ? ensureHashed(u.password) : prev.password || "",
       telegramChatId: prev.telegramChatId,
     };
   };
