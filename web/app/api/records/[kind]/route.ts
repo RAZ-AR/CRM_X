@@ -5,16 +5,17 @@ import { canSeeFinance, parseBudgetLine, parseExpense, parseFx } from "@/lib/fin
 import { canDeleteRisk, canEditRisk, parseRisk } from "@/lib/risks";
 import type { AppState, BudgetLine, Expense, Risk, Todo, User } from "@/lib/types";
 import { fireReminders, parseTodo } from "@/lib/todos";
+import { parseSheet } from "@/lib/payments";
 
 /**
  * Деньги и риски: по одной записи за запрос, атомарно.
  * PUT — создать или обновить, DELETE ?id= — удалить.
  */
-type Kind = "budget" | "expenses" | "risks" | "fx" | "todos";
+type Kind = "budget" | "expenses" | "risks" | "fx" | "todos" | "paysheet";
 type Fail = { error: string; status: number };
 type Out = { fail?: Fail; value?: unknown };
 
-const KINDS: Kind[] = ["budget", "expenses", "risks", "fx", "todos"];
+const KINDS: Kind[] = ["budget", "expenses", "risks", "fx", "todos", "paysheet"];
 
 function allowed(user: User, kind: Kind) {
   return kind === "risks" || kind === "todos" ? true : canSeeFinance(user);
@@ -27,6 +28,11 @@ function upsert<T extends { id: string }>(list: T[] | undefined, item: T) {
 
 function put(state: AppState, user: User, kind: Kind, body: unknown): { state?: AppState; result: Out } {
   const fail = (error: string, status = 400) => ({ result: { fail: { error, status } } });
+  if (kind === "paysheet") {
+    // Ссылка на таблицу оплат для Quicky; пустая ссылка — отключить.
+    const r = parseSheet(body as never);
+    return r.ok ? { state: { ...state, paymentsSheet: r.value ?? undefined }, result: { value: r.value } } : fail(r.error);
+  }
   if (kind === "fx") {
     const r = parseFx(body as never);
     return r.ok ? { state: { ...state, fx: r.value }, result: { value: r.value } } : fail(r.error);

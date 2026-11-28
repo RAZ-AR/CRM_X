@@ -35,6 +35,7 @@ export function filterState(state: AppState, user: User): AppState {
     budget: canSeeFinance(user) ? (state.budget ?? []) : [],
     expenses: canSeeFinance(user) ? (state.expenses ?? []) : [],
     fx: canSeeFinance(user) ? state.fx : undefined,
+    paymentsSheet: canSeeFinance(user) ? state.paymentsSheet : undefined,
     // Риски видят все; ссылки на недоступные задачи не отдаём.
     risks: (state.risks ?? []).map((r) => ({ ...r, taskIds: r.taskIds.filter((id) => ids.has(id)) })),
     todos: (state.todos ?? []).filter((t) => t.userId === user.id),

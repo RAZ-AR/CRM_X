@@ -1050,7 +1050,7 @@ function renderLive() {
   setHTML($("#src"), `
     <li><i class="dot ${crmState[0]}"></i>CRM X<small>${crmState[1]}</small></li>
     <li><i class="dot ${hx.error ? "warn" : hxAt ? "" : "off"}"></i>Helix<small class="${hx.error ? "bad" : ""}">${hxText}</small>${hxBtn}</li>
-    <li><i class="dot off"></i>Оплаты · Google Sheets<small>пришли ссылку на таблицу</small></li>
+    <li><i class="dot ${d.payments && d.payments.connected ? (d.payments.error ? "warn" : "") : "off"}"></i>Оплаты · Google Sheets<small class="${d.payments && d.payments.error ? "bad" : ""}">${d.payments && d.payments.connected ? (d.payments.error ? esc(d.payments.error) : `${(d.payments.items || []).length} строк`) : "пришли ссылку на таблицу"}</small></li>
     ${mailRow(d.mail)}
     ${tgRow(d.telegram)}`);
   renderMailMini(d.mail);
@@ -1346,7 +1346,6 @@ function payRow(x) {
   return `<li><div class="row" style="--bar:${hot ? "var(--bar-pay)" : "var(--bar-mail)"}"><span class="t">${esc(x.title)}</span><span class="m">${esc(meta)}</span><span class="r">${right}</span></div></li>`;
 }
 function connectHTML(err) {
-  if (WEB) return `<div class="card"><span class="label">Оплаты</span><p class="ai-meta">Таблица оплат подключается в Quicky для Mac. На телефоне здесь пока только задачи CRM X.</p></div>`;
   return `<div class="card"><span class="label">${err ? "Таблица недоступна" : "Не подключено"}</span>
     <p class="ai-meta">${err ? esc(err) : "Вставь ссылку на Google-таблицу оплат. Нужен доступ «Все, у кого есть ссылка: читатель». Quicky читает лист «Предстоящие оплаты»: срок, сумма, кому, статус."}</p>
     <form class="ai-key" id="sheet-form" autocomplete="off">
@@ -1357,7 +1356,7 @@ function connectHTML(err) {
 }
 function livePayHTML() {
   const ps = payState();
-  if (!ps.connected) return connectHTML("");
+  if (!ps.connected) return connectHTML((LIVE && LIVE.payments && LIVE.payments.error) || "");
   if (ps.error && !ps.items.length) return connectHTML(ps.error);
   const group = (title, list) => list.length ? `<div class="group-h"><span class="label">${title}</span><span class="n">${list.length} · ${amd(sum(list))}</span></div><ul class="rows" style="margin-top:0">${list.map(payRow).join("")}</ul>` : "";
   const paid = ps.items.filter((x) => x.paid);
@@ -1707,25 +1706,45 @@ const queueDragZones = () => { cancelAnimationFrame(dragRaf); dragRaf = requestA
 setInterval(sendDragZones, 2000);
 /* ----- Веб-режим: тот же контракт quickyData, только данные из /api/state CRM X ----- */
 let webBusy = false, webHelix = { at: null, busy: false, error: null };
+let webPay = { connected: false, sheet: "", error: "", items: [] };
 function webPayload(base) {
   return {
     me: "", tasks: [], events: [], helix: webHelix,
     ai: { provider: "off", model: "", geminiModel: "", hasKey: false, status: "" },
-    payments: { connected: false, sheet: "", error: "", items: [] },
+    payments: webPay,
     mail: { connected: false, address: "", mode: "", error: "", status: "", sync: "", items: [] },
     telegram: { available: false, phase: "off", error: "", me: "", hint: "", selectedCount: 0, all: [], chats: [] },
     ...(LIVE && LIVE.phase === "ok" ? { me: LIVE.me, tasks: LIVE.tasks, crm: LIVE.crm, lastSync: LIVE.lastSync } : {}),
     ...base,
   };
 }
-async function webLoad() {
+/* Оплаты читает сервер CRM X (ссылка на таблицу хранится там же); без доступа к деньгам — «не подключено». */
+async function webLoadPay(fresh) {
+  try {
+    const r = await fetch("/api/payments" + (fresh ? "?fresh=1" : ""), { cache: "no-store", credentials: "same-origin" });
+    const j = await r.json().catch(() => ({}));
+    webPay = j.ok ? { connected: !!j.connected, sheet: j.sheet || "", error: j.error || "", items: j.items || [] }
+      : { connected: false, sheet: "", error: r.status === 403 ? "Оплаты видят Owner и те, у кого есть доступ «Деньги»." : "", items: [] };
+  } catch { webPay = { ...webPay, error: "Нет связи с CRM X" }; }
+}
+async function webSetSheet(url) {
+  try {
+    const r = await fetch("/api/records/paysheet", { method: "PUT", headers: { "Content-Type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ url }) });
+    const j = await r.json().catch(() => ({}));
+    if (!j.ok) { webPay = { connected: false, sheet: "", error: j.error || "Не удалось сохранить ссылку", items: [] }; if (LIVE) window.quickyData({ ...LIVE, payments: webPay }); return; }
+  } catch { return; }
+  await webLoad(true);
+}
+async function webLoad(freshPay) {
   if (webBusy) return;
   webBusy = true;
   try {
+    const payDone = webLoadPay(freshPay === true);
     const r = await fetch("/api/state", { cache: "no-store", credentials: "same-origin" });
     const j = await r.json().catch(() => ({}));
     if (r.status === 401 || j.auth) return window.quickyData(webPayload({ phase: "needsLogin", tasks: [], crm: undefined }));
     if (!j.ok || !j.state) return window.quickyData(webPayload({ phase: "error", error: j.error || "CRM X не ответила" }));
+    await payDone;
     const st = j.state, me = j.me;
     const names = Object.fromEntries((st.users || []).map((u) => [u.id, u.name]));
     const mine = (st.tasks || [])
@@ -1777,6 +1796,7 @@ function webPost(m) {
     case "openCRM": return webLeave(m.id && m.id.startsWith("/") ? m.id : "/");
     case "login": location.href = "/login?next=" + encodeURIComponent(location.pathname); return;
     case "syncHelix": return webSyncHelix();
+    case "setSheet": return webSetSheet(m.url || "");
     default: return;   // окно, почта, Telegram, ИИ — только в Quicky для Mac
   }
 }

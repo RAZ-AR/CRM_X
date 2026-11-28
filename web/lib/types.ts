@@ -219,6 +219,8 @@ export type AppState = {
   budget?: BudgetLine[];
   expenses?: Expense[];
   fx?: FxRates;
+  /** Google-таблица оплат для Quicky (видят Owner и доступ к деньгам). */
+  paymentsSheet?: { url: string; name?: string };
   /** Реестр рисков — общий для команды. */
   risks?: Risk[];
   /** Личные дела с напоминаниями: каждый видит только свои. */
