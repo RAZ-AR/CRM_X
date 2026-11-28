@@ -1549,7 +1549,7 @@ function crmMark(path) {
 }
 function crmLayout() {
   if (currentRoute() !== "crm") return;
-  if (WEB) { location.href = CRM_PATH; return; }   // на телефоне CRM X открывается во весь экран
+  if (WEB) return webLeave(CRM_PATH);   // на телефоне CRM X открывается во весь экран
   const v = $("#view-crm"), gap = 10;
   const dock = $(".dock"), dr = dock && getComputedStyle(dock).display !== "none" ? dock.getBoundingClientRect() : null;
   const bottom = dr && dr.height ? innerHeight - dr.top + gap : gap;
@@ -1566,7 +1566,7 @@ function crmLayout() {
 }
 function openCRMHere(path) {
   CRM_PATH = path || "/"; crmMark(CRM_PATH);
-  if (WEB) { location.href = CRM_PATH; return; }
+  if (WEB) return webLeave(CRM_PATH);
   if (!bridge) return window.open(CRM_WEB + CRM_PATH, "_blank", "noopener");
   post({ action: "openCRM", id: CRM_PATH });
   if (currentRoute() === "crm") crmLayout(); else location.hash = "#crm";
@@ -1763,11 +1763,18 @@ async function webSyncHelix() {
   webHelix = { ...webHelix, busy: false };
   await webLoad();
 }
+/* Уход в CRM X с телефона: сначала текущая запись истории → #today, иначе «Назад» вернёт на #crm
+   и Quicky сразу снова перекинет в CRM (петля). route() — чтобы из bfcache вернулся экран «Сегодня». */
+function webLeave(path) {
+  history.replaceState(null, "", location.pathname + location.search + "#today");
+  route();
+  location.href = path;
+}
 function webPost(m) {
   switch (m.action) {
     case "ready": case "refresh": return webLoad();
-    case "openTask": if (m.id) location.href = "/tasks/" + encodeURIComponent(m.id); return;
-    case "openCRM": location.href = m.id && m.id.startsWith("/") ? m.id : "/"; return;
+    case "openTask": if (m.id) webLeave("/tasks/" + encodeURIComponent(m.id)); return;
+    case "openCRM": return webLeave(m.id && m.id.startsWith("/") ? m.id : "/");
     case "login": location.href = "/login?next=" + encodeURIComponent(location.pathname); return;
     case "syncHelix": return webSyncHelix();
     default: return;   // окно, почта, Telegram, ИИ — только в Quicky для Mac
