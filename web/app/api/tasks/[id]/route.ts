@@ -35,6 +35,10 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     if (!work && !edit) return { result: { fail: { error: "Нет доступа", status: 403 } } };
 
     const request: Partial<Task> = { ...patch };
+    // Сменив автора, можно было бы удалить чужую задачу; id и код — ссылки других задач.
+    delete request.id;
+    delete request.authorId;
+    delete request.code;
     if (request.contactIds) {
       // Привязать можно только существующих и видимых этому пользователю контрагентов;
       // уже привязанные, но скрытые от него — сохраняем как есть.

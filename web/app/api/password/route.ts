@@ -12,7 +12,7 @@ export async function POST(req: Request) {
   const { current, next } = (await req.json()) as { current?: string; next?: string };
   const password = String(next || "").trim();
   if (!isValidPassword(password)) {
-    return NextResponse.json({ ok: false, error: "Пароль — минимум 4 символа" }, { status: 400 });
+    return NextResponse.json({ ok: false, error: "Пароль — минимум 8 символов" }, { status: 400 });
   }
   const hashed = hashPassword(password);
   const { updated } = await updateSharedState<{ updated: User | null }>((state) => {

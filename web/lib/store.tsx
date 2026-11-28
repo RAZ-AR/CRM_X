@@ -652,7 +652,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const email = u.email.trim();
       const password = u.password.trim();
       if (!isValidLogin(email)) return { ok: false, error: "Логин — 2–32 символа, без пробелов" };
-      if (!isValidPassword(password)) return { ok: false, error: "Пароль — минимум 4 символа" };
+      if (!isValidPassword(password)) return { ok: false, error: "Пароль — минимум 8 символов" };
       if (loginTaken(state.users, email)) return { ok: false, error: "Такой логин уже есть" };
       const user: User = {
         id: `u-${crypto.randomUUID().slice(0, 8)}`,
@@ -677,7 +677,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const setUserPin = useCallback((userId: string, pin: string): { ok: true } | { ok: false; error: string } => {
     const password = pin.trim();
-    if (!isValidPassword(password)) return { ok: false, error: "Пароль — минимум 4 символа" };
+    if (!isValidPassword(password)) return { ok: false, error: "Пароль — минимум 8 символов" };
     setState((s) => ({
       ...s,
       users: s.users.map((u) => (u.id === userId ? { ...u, password } : u)),
@@ -814,7 +814,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const changeOwnPassword = useCallback(
     async (currentPassword: string, next: string): Promise<{ ok: true } | { ok: false; error: string }> => {
-      if (!isValidPassword(next)) return { ok: false, error: "Пароль — минимум 4 символа" };
+      if (!isValidPassword(next)) return { ok: false, error: "Пароль — минимум 8 символов" };
       try {
         const res = await fetch("/api/password", {
           method: "POST",

@@ -6,6 +6,7 @@ import { LEGACY_STREAMS, type AppState } from "./types";
 import { normalizeState } from "./normalize";
 import { seed } from "./seed";
 import { getPrisma } from "./prisma";
+import { hashPassword } from "./auth";
 
 /**
  * Общее состояние хранится в Postgres (Neon) одной JSON-строкой в таблице StateStore —
@@ -130,9 +131,8 @@ export function migrateLegacyState(state: AppState): AppState {
 }
 
 /**
- * Один раз выставляет команде стартовые логины и пароли из seed (Armen 1111, Vladimir 2222,
- * Karina 3333) и добавляет недостающих. Нужно, потому что перенос 24.09 оставил Armen старый
- * демо-пароль. После этого смена пароля в «Мой профиль» больше не перезаписывается.
+ * Один раз выставляет команде стартовые логины из seed и добавляет недостающих (перенос 24.09).
+ * Паролей в seed нет (репозиторий публичный) — пустой пароль из seed не затирает текущий.
  */
 export const AUTH_VERSION = 2;
 
@@ -142,7 +142,7 @@ export const TASKS_VERSION = 1;
 export function resetTeamCredentials(state: AppState): AppState {
   const users = state.users.map((u) => {
     const s = seed.users.find((x) => x.id === u.id);
-    return s ? { ...u, email: s.email, password: s.password, role: s.role } : u;
+    return s ? { ...u, email: s.email, password: s.password || u.password, role: s.role } : u;
   });
   for (const s of seed.users) if (!users.some((u) => u.id === s.id)) users.push(s);
   return { ...state, users, authVersion: AUTH_VERSION };
@@ -204,6 +204,15 @@ function applyMigrations(input: AppState): { state: AppState; changed: boolean }
 
 type Via = "db" | "seed";
 
+/**
+ * Пустое хранилище (новая база, локальная разработка): в seed паролей нет, поэтому пароль Owner
+ * берём из SEED_OWNER_PASSWORD. Остальным пароли выдаёт Owner в «Команде».
+ */
+function freshSeed(): AppState {
+  const pw = process.env.SEED_OWNER_PASSWORD?.trim();
+  return pw ? { ...seed, users: seed.users.map((u) => (u.role === "cpo" ? { ...u, password: hashPassword(pw) } : u)) } : seed;
+}
+
 /** Версия для условной записи: null — строки ещё нет (только вставка, не перезапись). */
 async function loadVersioned(): Promise<{ state: AppState; rev: number | null; via: Via; changed: boolean }> {
   if (LOCAL) {
@@ -214,7 +223,7 @@ async function loadVersioned(): Promise<{ state: AppState; rev: number | null; v
       /* файла ещё нет — начинаем с seed */
     }
     if (text) return { ...applyMigrations(normalizeState(JSON.parse(text))), rev: null, via: "db" };
-    return { state: seed, rev: null, via: "seed", changed: true };
+    return { state: freshSeed(), rev: null, via: "seed", changed: true };
   }
   const prisma = getPrisma();
   if (!prisma) throw new StorageUnavailableError("не настроен DATABASE_URL — задайте его в переменных окружения Vercel.");
@@ -225,7 +234,7 @@ async function loadVersioned(): Promise<{ state: AppState; rev: number | null; v
     throw await explainPgFailure(e);
   }
   if (row) return { ...applyMigrations(normalizeState(row.data as AppState)), rev: row.rev, via: "db" };
-  return { state: seed, rev: null, via: "seed", changed: true };
+  return { state: freshSeed(), rev: null, via: "seed", changed: true };
 }
 
 async function writeVersioned(state: AppState, expectedRev: number | null): Promise<boolean> {

@@ -70,7 +70,10 @@ export function readSession(token: string | undefined | null, users: User[], sec
   return user;
 }
 
-/** Грубый лимит попыток входа: 5 ошибок за 15 минут на пару IP + логин. */
+/**
+ * Грубый лимит попыток входа: 5 ошибок за 15 минут на логин.
+ * shortcut: счётчик в памяти инстанса — при нескольких инстансах попыток больше; вынести в базу, если инстансов станет много.
+ */
 const attempts = new Map<string, { n: number; until: number }>();
 const WINDOW = 15 * 60 * 1000;
 

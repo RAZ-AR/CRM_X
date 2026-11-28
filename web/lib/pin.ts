@@ -1,16 +1,9 @@
-export const PIN_RE = /^\d{4}$/;
+export const MIN_PASSWORD = 8;
 
-export function isFourDigit(value: string) {
-  return PIN_RE.test(value.trim());
-}
-
-export function unusedFourDigit(taken: Set<string>, avoid: string[] = []) {
-  for (let i = 0; i < 200; i++) {
-    const n = String(Math.floor(1000 + Math.random() * 9000));
-    if (taken.has(n) || avoid.includes(n)) continue;
-    return n;
-  }
-  return String(1000 + (Date.now() % 9000));
+/** Стартовый пароль для нового человека: 10 символов без похожих (0/O, 1/l). */
+export function randomPassword() {
+  const abc = "abcdefghjkmnpqrstuvwxyz23456789";
+  return Array.from(crypto.getRandomValues(new Uint32Array(10)), (n) => abc[n % abc.length]).join("");
 }
 
 export function loginTaken(users: { id?: string; email: string }[], login: string, exceptId?: string) {
@@ -23,10 +16,10 @@ export function isValidLogin(value: string) {
   return /^[\p{L}\d._-]{2,32}$/u.test(value.trim());
 }
 
-/** Пароль: минимум 4 символа. */
+/** Пароль: от 8 символов. Короткие коды перебираются за часы. */
 export function isValidPassword(value: string) {
   const v = value.trim();
-  return v.length >= 4 && v.length <= 64;
+  return v.length >= MIN_PASSWORD && v.length <= 64;
 }
 
 export function sameLogin(a: string, b: string) {
