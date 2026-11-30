@@ -503,6 +503,13 @@ html.crm-mode, html.crm-mode body { overflow: hidden; }
 .layout > .right .upd { margin-top: var(--s5); }
 .layout > .right .next { margin-top: 0; }
 .p-side .sources { margin-top: 0; }
+/* Quicky на телефоне (сайт CRM X): блок «Горит»; почта, Telegram, календарь и настройки — только в Quicky для Mac */
+.p-fire { grid-area: fire; }
+.p-fire .sub { margin-top: var(--s5); }
+.fire-people { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.fire-people .chip-f { min-height: 34px; border-color: transparent; background: var(--surface); }
+html.in-web .layout { grid-template-areas: "kpi" "hero" "fire" "right" "stats" "side"; }
+html.in-web [data-route="calendar"], html.in-web .bar .user { display: none; }
 
 /* ---------- 768+ ---------- */
 @media (min-width: 768px) {
@@ -521,6 +528,7 @@ html.crm-mode, html.crm-mode body { overflow: hidden; }
   .search-btn { width: 56px; height: 56px; }
   .drawer { inset: var(--gap) var(--gap) var(--gap) auto; width: 440px; height: auto; border-radius: var(--r-lg); transform: translateX(110%); }
   .layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "kpi kpi" "hero stats" "right right" "side side"; }
+  html.in-web .layout { grid-template-areas: "kpi kpi" "hero stats" "fire fire" "right right" "side side"; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 /* ---------- 1100+: две панели, рейка справа ---------- */
@@ -534,6 +542,7 @@ html.crm-mode, html.crm-mode body { overflow: hidden; }
   .dock { display: none; }
   .layout { grid-template-columns: minmax(360px, 1fr) minmax(300px, .85fr) minmax(380px, 1.1fr); align-items: stretch;
     grid-template-areas: "kpi kpi kpi" "hero stats side" "right right right"; }
+  html.in-web .layout { grid-template-areas: "kpi kpi kpi" "hero stats side" "fire fire fire" "right right right"; }
   .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); width: auto; flex: 1 1 640px; max-width: 900px; }
   .layout > .right { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: var(--s6); align-content: start; }
   .layout > .right .upd { margin-top: 0; }
@@ -622,6 +631,12 @@ html.crm-mode, html.crm-mode body { overflow: hidden; }
           </div>
         </article>
       </div>
+    </section>
+
+    <!-- «Горит»: просрочки команды, оплаты на 3 дня, дни до запусков (Quicky на телефоне) -->
+    <section class="p-fire" id="fire" aria-labelledby="fire-h" hidden>
+      <div class="col-h"><span class="label" id="fire-h">Горит у команды</span><span class="aside" id="fire-note"></span></div>
+      <div id="fire-body"></div>
     </section>
 
     <!-- выполнение и сроки по дням -->
@@ -1051,11 +1066,10 @@ function renderLive() {
     <li><i class="dot ${crmState[0]}"></i>CRM X<small>${crmState[1]}</small></li>
     <li><i class="dot ${hx.error ? "warn" : hxAt ? "" : "off"}"></i>Helix<small class="${hx.error ? "bad" : ""}">${hxText}</small>${hxBtn}</li>
     <li><i class="dot ${d.payments && d.payments.connected ? (d.payments.error ? "warn" : "") : "off"}"></i>Оплаты · Google Sheets<small class="${d.payments && d.payments.error ? "bad" : ""}">${d.payments && d.payments.connected ? (d.payments.error ? esc(d.payments.error) : `${(d.payments.items || []).length} строк`) : "пришли ссылку на таблицу"}</small></li>
-    ${mailRow(d.mail)}
-    ${tgRow(d.telegram)}`);
+    ${WEB ? "" : mailRow(d.mail) + tgRow(d.telegram)}`);
   renderMailMini(d.mail);
   renderTgMini(d.telegram);
-  $(".note").textContent = "Задачи CRM X — живые. Оплаты, почта и Telegram подключим следующими.";
+  $(".note").textContent = WEB ? "Задачи CRM X и оплаты — живые. @bari только читает и предлагает." : "Задачи CRM X — живые. Оплаты, почта и Telegram подключим следующими.";
 
   const trend = $("#trend");
   if (d.phase !== "ok") {
@@ -1528,9 +1542,37 @@ function renderPayMini(D) {
       `<div class="pb ${over ? "over" : ""}"><i style="height:${Math.max(4, sum(l) / max * 100)}%"></i><span>${t}</span><small>${amdShort(sum(l))}</small></div>`).join("")}</div>`;
 }
 
+/* Как утренний список в Telegram: у команды просрочено (по людям, отдельно critical path), оплаты на 3 дня, дни до запусков. */
+function renderFire(D) {
+  const f = WEB && D.ok && LIVE.fire;
+  $("#fire").hidden = !f;
+  if (!f) return;
+  const team = f.team.map((x) => ({ ...x, d: parseDue(x.due) }));
+  const cp = team.filter((x) => x.critical);
+  const by = new Map();
+  team.forEach((x) => by.set(x.who || "Без исполнителя", (by.get(x.who || "Без исполнителя") || 0) + 1));
+  const taskRow = (x) => `<li><button class="row" type="button" data-row="${esc(x.id)}" style="--bar:var(--bar-pay)">
+      <span class="t">${esc(x.title)}</span><span class="m">${esc([x.code, x.who, x.critical ? "critical path" : ""].filter(Boolean).join(" · "))}</span>
+      <span class="r"><b>${-diffDays(x.d)} <small>дн.</small></b><small class="hot">срок ${ddmm(x.d)}</small></span></button></li>`;
+  const top = (cp.length ? cp : team).slice(0, 5);
+  const ps = D.pay, soon = ps.unpaid.filter((x) => x.d && diffDays(x.d) <= 3);
+  const until = new Date(TODAY()); until.setDate(until.getDate() + 3);
+  $("#fire-note").textContent = f.launches.map((z) => `до ${z.name} ${diffDays(parseDue(z.deadline))} дн.`).join(" · ");
+  $("#fire-body").innerHTML = (team.length
+    ? `<p style="margin:0 0 var(--s3);font-size:var(--t-sm);color:var(--ink-2)">Просрочено <strong>${team.length}</strong>${cp.length ? `, из них critical path <strong>${cp.length}</strong>` : ""}</p>
+      <div class="fire-people">${[...by].sort((a, b) => b[1] - a[1]).map(([n, k]) => `<span class="chip-f">${esc(n)}<span class="n">${k}</span></span>`).join("")}</div>
+      <div class="group-h"><span class="label">${cp.length ? "Critical path" : "Дольше всех"}</span><span class="n">${top.length} из ${cp.length || team.length}</span></div>
+      <ul class="rows" style="margin-top:0">${top.map(taskRow).join("")}</ul>`
+    : emptyHTML("У команды просрочек нет", "Все сроки соблюдены."))
+    + `<div class="col-h sub"><span class="label">Оплатить до ${ddmm(until)}</span>${ps.connected ? `<a href="#pay">Все оплаты</a>` : ""}</div>`
+    + (!ps.connected ? `<p class="ai-meta">Таблица оплат не подключена. <a class="linkish" href="#pay">Подключить</a></p>`
+      : soon.length ? `<p style="margin:0;font-size:var(--t-sm);color:var(--ink-2)"><strong>${amd(sum(soon))}</strong> · ${soon.length} ${plural(soon.length, "платёж", "платежа", "платежей")}</p><ul class="rows">${soon.map(payRow).join("")}</ul>`
+      : emptyHTML("Срочных оплат нет", "На ближайшие 3 дня платежей нет."));
+}
+
 function renderDashboard() {
   const D = dashData();
-  renderKPIs(D); renderGauge(D); renderWeek(D); renderPayMini(D); renderUpdates();
+  renderKPIs(D); renderGauge(D); renderWeek(D); renderPayMini(D); renderFire(D); renderUpdates();
   if (!D.live) {
     const now = new Date(), h = now.getHours();
     $("#date").textContent = cap(now.toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" }));
@@ -1714,7 +1756,7 @@ function webPayload(base) {
     payments: webPay,
     mail: { connected: false, address: "", mode: "", error: "", status: "", sync: "", items: [] },
     telegram: { available: false, phase: "off", error: "", me: "", hint: "", selectedCount: 0, all: [], chats: [] },
-    ...(LIVE && LIVE.phase === "ok" ? { me: LIVE.me, tasks: LIVE.tasks, crm: LIVE.crm, lastSync: LIVE.lastSync } : {}),
+    ...(LIVE && LIVE.phase === "ok" ? { me: LIVE.me, tasks: LIVE.tasks, crm: LIVE.crm, fire: LIVE.fire, lastSync: LIVE.lastSync } : {}),
     ...base,
   };
 }
@@ -1745,7 +1787,7 @@ async function webLoad(freshPay) {
     if (r.status === 401 || j.auth) return window.quickyData(webPayload({ phase: "needsLogin", tasks: [], crm: undefined }));
     if (!j.ok || !j.state) return window.quickyData(webPayload({ phase: "error", error: j.error || "CRM X не ответила" }));
     await payDone;
-    const st = j.state, me = j.me;
+    const st = j.state, me = j.me, today = iso(TODAY());
     const names = Object.fromEntries((st.users || []).map((u) => [u.id, u.name]));
     const mine = (st.tasks || [])
       .filter((t) => t.status !== "done" && (t.assigneeId === me || (t.participantIds || []).includes(me)))
@@ -1759,6 +1801,13 @@ async function webLoad(freshPay) {
         critical: !!t.criticalPath, blockReason: t.blockReason || null, zone: t.zone || null,
         stream: t.workstream || null, priority: t.priority || null, start: t.startDate || null,
       })),
+      fire: {
+        team: (st.tasks || []).filter((t) => t.status !== "done" && t.due && t.due < today && t.assigneeId !== me)
+          .sort((a, b) => a.due.localeCompare(b.due))
+          .map((t) => ({ id: t.id, code: t.code || "", title: t.title, who: names[t.assigneeId] || "", due: t.due, critical: !!t.criticalPath })),
+        launches: (st.zones || []).filter((z) => z.slug !== "common" && z.deadline && z.deadline >= today)
+          .sort((a, b) => a.deadline.localeCompare(b.deadline)).slice(0, 2).map((z) => ({ name: z.name, deadline: z.deadline })),
+      },
       crm: {
         zones: (st.zones || []).map((z) => ({ slug: z.slug, name: z.name, deadline: z.deadline || "" })),
         tasks: (st.tasks || []).map((t) => [t.zone || "", t.status, names[t.assigneeId] || "", t.due || ""]),
